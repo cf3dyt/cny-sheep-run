@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/png" href="sheep1.png">
+  <meta charset="UTF-8" />
+  <title>tuff tuff sheep run cny</title>
+  <h1>tuff tuff sheep run cny </h1>
+
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: #ff0000;
+      font-family: Arial, sans-serif;
+    }
+    .game-container {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    canvas {
+      border: 2px solid #333;
+      background: #ffffff;
+    }
+    .leaderboard {
+      width: 220px;
+      background: #ffffff;
+      border: 2px solid #333;
+      padding: 14px;
+      box-sizing: border-box;
+    }
+    .leaderboard h3 {
+      margin: 0 0 10px 0;
+      font-size: 18px;
+      border-bottom: 2px solid #eee;
+      padding-bottom: 6px;
+    }
+    .leaderboard ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+    .leaderboard li {
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+
+    p {
+      color: #555;
+      margin-top: 10px;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <div>
+      <canvas id="gameCanvas" width="760" height="250"></canvas>
+      <p>Press <strong>Space</strong> or <strong>Up Arrow</strong> to jump (and restart after Game Over)</p>
+    </div>
+
+    <div class="leaderboard">
+      <h3>Top 5 players</h3>
+      <ol id="leaderboardList"></ol>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // --- 1. LOAD CUSTOM SPRITES (PHOTOS) ---
+    const dinoFrames = [new Image(), new Image()];
+    dinoFrames[0].src = "sheep3.png"; // <-- Put Dino Frame 1 filename here
+    dinoFrames[1].src = "sheep4.png"; // <-- Put Dino Frame 2 filename here
+
+    const bonusImg = new Image();
+    bonusImg.src = "redpacket.png";     // <-- Put Points photo filename here
+
+    const obstacleImg = new Image();
+    obstacleImg.src = "firecracker.jpg";  // <-- Put Cactus photo filename here
+
+    // --- 2. LEADERBOARD LOGIC (SAVED IN BROWSER) ---
+    const STORAGE_KEY = "dino_game_leaderboard";
+    const leaderboardList = document.getElementById("leaderboardList");
+
+    function getLeaderboard() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    }
+
+    function renderLeaderboard() {
+      const scores = getLeaderboard();
+      leaderboardList.innerHTML = "";
+      if (scores.length === 0) {
+        leaderboardList.innerHTML = "<li>No scores yet</li>";
+        return;
+      }
+      scores.forEach((entry) => {
+        const li = document.createElement("li");
+        li.textContent = `${entry.name}: ${entry.points} pts`;
+        leaderboardList.appendChild(li);
+      });
+    }
+
+    function saveScoreToLeaderboard(finalPoints) {
+      if (finalPoints <= 0) return;
+      const scores = getLeaderboard();
+      const qualifies = scores.length < 5 || finalPoints > scores[scores.length - 1].points;
+
+      if (qualifies) {
+        const playerName = (prompt("New High Score! Enter your name:", "Player") || "Player").trim().slice(0, 12);
+        scores.push({ name: playerName, points: finalPoints });
+        scores.sort((a, b) => b.points - a.points);
+        const top5 = scores.slice(0, 5);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(top5));
+        renderLeaderboard();
+      }
+    }
+
+    // document.getElementById("clearBoardBtn").addEventListener("click", () => {
+    //   localStorage.removeItem(STORAGE_KEY);
+    //   renderLeaderboard();
+    // });
+
+    renderLeaderboard();
+
+    // --- 3. GAME STATE & ENTITIES ---
+    const groundY = 200;
+    let score = 0;
+    let gameSpeed = 5;
+    let gameOver = false;
+    let frameTimer = 0;
+
+    const dino = {
+      x: 60,
+      y: groundY - 45,
+      w: 45,
+      h: 45,
+      vy: 0,
+      gravity: 0.65,
+      jumpPower: -12,
+      grounded: true
+    };
+
+    const obstacle = {
+      x: 760,
+      y: groundY - 40,
+      w: 28,
+      h: 40
+    };
+
+    const bonusSprite = {
+      x: 1050,
+      y: groundY - 95,
+      w: 32,
+      h: 32,
+      active: true
+    };
+
+    // --- 4. CONTROLS ---
+    function jump() {
+      if (gameOver) {
+        resetGame();
+        return;
+      }
+      if (dino.grounded) {
+        dino.vy = dino.jumpPower;
+        dino.grounded = false;
+      }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+        jump();
+      }
+    });
+    canvas.addEventListener("pointerdown", jump);
+
+    function resetGame() {
+      score = 0;
+      gameSpeed = 5;
+      gameOver = false;
+      frameTimer = 0;
+      dino.y = groundY - dino.h;
+      dino.vy = 0;
+      dino.grounded = true;
+      obstacle.x = 760;
+      bonusSprite.x = 1050;
+      bonusSprite.active = true;
+      requestAnimationFrame(loop);
+    }
+
+    // --- 5. COLLISION HELPER ---
+    function isColliding(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    }
+
+    // --- 6. UPDATE LOGIC ---
+    function update() {
+      frameTimer++;
+
+      // Dino physics
+      dino.vy += dino.gravity;
+      dino.y += dino.vy;
+      if (dino.y >= groundY - dino.h) {
+        dino.y = groundY - dino.h;
+        dino.vy = 0;
+        dino.grounded = true;
+      }
+
+      // Move obstacle
+      obstacle.x -= gameSpeed;
+      if (obstacle.x + obstacle.w < 0) {
+        obstacle.x = canvas.width + Math.random() * 250;
+        gameSpeed += 0.1;
+      }
+
+      // Move collectible points sprite
+      bonusSprite.x -= gameSpeed;
+      if (bonusSprite.x + bonusSprite.w < 0) {
+        bonusSprite.x = canvas.width + 200 + Math.random() * 400;
+        bonusSprite.y = groundY - (50 + Math.random() * 70);
+        bonusSprite.active = true;
+      }
+
+      // Check interaction with collectible points sprite
+      if (bonusSprite.active && isColliding(dino, bonusSprite)) {
+        score += 10;
+        bonusSprite.active = false;
+      }
+
+      // Check collision with obstacle
+      if (isColliding(dino, obstacle)) {
+        gameOver = true;
+        draw();
+        setTimeout(() => saveScoreToLeaderboard(score), 100);
+      }
+    }
+
+    // --- 7. DRAW LOGIC ---
+    function drawSprite(img, obj, fallbackColor) {
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, obj.x, obj.y, obj.w, obj.h);
+      } else {
+        ctx.fillStyle = fallbackColor;
+        ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Ground line
+      ctx.strokeStyle = "#333";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(canvas.width, groundY);
+      ctx.stroke();
+
+      // Draw Animated Dino, Obstacle, and Points Sprite
+      const currentFrameIndex = dino.grounded ? Math.floor(frameTimer / 8) % 2 : 0;
+      drawSprite(dinoFrames[currentFrameIndex], dino, "#2e7d32");
+      drawSprite(obstacleImg, obstacle, "#c62828");
+      if (bonusSprite.active) {
+        drawSprite(bonusImg, bonusSprite, "#fbc02d");
+      }
+
+      // Score UI
+      ctx.fillStyle = "#222";
+      ctx.font = "bold 20px Arial";
+      ctx.fillText("Points: " + score, 20, 32);
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 28px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER — Final Points: " + score, canvas.width / 2, 115);
+        ctx.font = "18px Arial";
+        ctx.fillText("Press Space or Click to Play Again", canvas.width / 2, 150);
+        ctx.textAlign = "left";
+      }
+    }
+
+    // --- 8. MAIN LOOP ---
+    function loop() {
+      update();
+      if (!gameOver) {
+        draw();
+        requestAnimationFrame(loop);
+      }
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
