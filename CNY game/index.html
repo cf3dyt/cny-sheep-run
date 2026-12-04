@@ -49,14 +49,7 @@
       margin-bottom: 6px;
       font-size: 15px;
     }
-    .leaderboard button {
-      margin-top: 10px;
-      width: 100%;
-      padding: 6px;
-      cursor: pointer;
-      background: #eee;
-      border: 1px solid #bbb;
-    }
+
     p {
       color: #555;
       margin-top: 10px;
@@ -72,9 +65,8 @@
     </div>
 
     <div class="leaderboard">
-      <h3>🏆 Top 5 Scores</h3>
+      <h3>Top 5 players</h3>
       <ol id="leaderboardList"></ol>
-      <button id="clearBoardBtn">Clear Leaderboard</button>
     </div>
   </div>
 
@@ -131,10 +123,10 @@
       }
     }
 
-    document.getElementById("clearBoardBtn").addEventListener("click", () => {
-      localStorage.removeItem(STORAGE_KEY);
-      renderLeaderboard();
-    });
+    // document.getElementById("clearBoardBtn").addEventListener("click", () => {
+    //   localStorage.removeItem(STORAGE_KEY);
+    //   renderLeaderboard();
+    // });
 
     renderLeaderboard();
 
